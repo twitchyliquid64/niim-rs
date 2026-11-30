@@ -735,7 +735,7 @@ through the generic send-and-wait path, so it waits for that response.
 | 1 | `01` | D11 V1, D110, B21 V1, B21 L2B |
 | 2 | `u16 totalPages` | H1S |
 | 7 | `u16 totalPages, 00 00 00 00, u8 pageColor` | B1 family. **Required on B1**, the only form niimctl found to work. |
-| 9 | 7-byte form `+ u8 speed, u8 flag` (niimbluelib sends `00 00`) | D110M V4 / protocol ≥ 4. **Measured** on a D110 M (fw 4.30). |
+| 9 | 7-byte form `+ u8 speed, u8 flag` (niimbluelib defaults to speed 1, flag 0) | D110M V4 / protocol ≥ 4. **Measured** on a D110 M (fw 4.30). |
 
 `totalPages` counts every physical label in the job, copies included. `pageColor` is `0` for monochrome
 (§11.6). With the 1-byte form on a B1, the paper stops under the head after `PageEnd` and only feeds out on

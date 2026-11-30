@@ -457,7 +457,7 @@ impl Printer {
         self.ack(&Request::set_density(density)).await?;
         self.ack(&Request::set_label_type(opts.label_type)).await?;
         if v4 {
-            self.ack(&Request::print_start_9(total, 0, 0)).await?;
+            self.ack(&Request::print_start_9(total, 0, 1)).await?;
             // Throwaway: the B21 Pro ignores the first packet after PrintStart (§8).
             s.send_one_way(&[Request::print_status().packet]).await?;
             self.ack(&Request::set_page_size_13(rows, cols, total))
