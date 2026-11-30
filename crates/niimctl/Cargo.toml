@@ -6,6 +6,12 @@ license.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+# Compile libdbus from bundled source and link it statically instead of using
+# the system library via pkg-config. Needs a C compiler, so it is off by
+# default; the release workflow uses it for fully static musl binaries.
+vendored-dbus = ["dep:dbus"]
+
 [dependencies]
 clap.workspace = true
 clap_complete.workspace = true
@@ -16,3 +22,6 @@ image.workspace = true
 
 # Our crates
 niim-core.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = { version = "0.9", optional = true, features = ["vendored"] }

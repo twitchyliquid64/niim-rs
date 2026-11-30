@@ -99,6 +99,12 @@ places them on the printhead using measured per-model geometry, and keeps the pr
 printers (`V4`); verified hardware: **B1**, **D101** and **D110-M** (protocol 4) over Bluetooth LE. USB
 support is written but untested.
 
+## Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which attaches `niimctl` archives to a GitHub
+release: static musl binaries for x86_64 and aarch64 Linux, and binaries for Apple Silicon and Intel
+macOS.
+
 ## Build requirements
 
 Building `niimctl` should need nothing but `cargo`:
@@ -113,7 +119,9 @@ Building `niimctl` should need nothing but `cargo`:
   sudo dnf install dbus-devel pkgconf-pkg-config  # Fedora
   ```
 
-  Nothing else may need C.
+  Nothing else may need C. The opt-in `vendored-dbus` feature of `niimctl` compiles libdbus from
+  bundled source instead (needs a C compiler); release builds use it to produce fully static musl
+  binaries.
 - **Cross-platform.** Low-level crates must support at least Linux and macOS. USB uses `nusb`, which
   is pure Rust. CI builds and tests on both platforms.
 

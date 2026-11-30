@@ -1,0 +1,120 @@
+name: Release
+# Push a tag like v0.1.0 to build niimctl for Linux (static musl) and macOS and
+# attach the archives to a GitHub release for that tag. The release is created
+# as a draft and published only once every build has uploaded.
+# workflow_dispatch re-runs this for an existing tag.
+on:
+    push:
+        tags: ["v*"]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: "Existing tag to build and release (e.g. v0.1.0)"
+                required: true
+
+permissions:
+    contents: write
+
+env:
+    CARGO_TERM_COLOR: always
+    TAG: ${{ inputs.tag || github.ref_name }}
+    GH_REPO: ${{ github.repository }}
+    GH_TOKEN: ${{ github.token }}
+
+concurrency:
+    group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+    create:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Create draft release
+              run: |
+                  if gh release view "$TAG" >/dev/null 2>&1; then
+                      echo "Release $TAG already exists; builds will replace its assets."
+                  else
+                      gh release create "$TAG" --draft --verify-tag --generate-notes --title "$TAG"
+                  fi
+
+    # Static musl binaries, built in Alpine. libdbus (btleplug's BlueZ backend)
+    # has no static package there, so the vendored-dbus feature compiles it
+    # from bundled source. The result has no runtime library dependencies.
+    linux:
+        needs: create
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - target: x86_64-unknown-linux-musl
+                      runner: ubuntu-latest
+                      cflags: ""
+                    - target: aarch64-unknown-linux-musl
+                      runner: ubuntu-24.04-arm
+                      # gcc's default outline atomics need libgcc helpers that
+                      # a static musl link does not provide.
+                      cflags: "-mno-outline-atomics"
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.TAG }}
+            - name: Build in Alpine
+              run: |
+                  docker run --rm -v "$PWD":/src -w /src \
+                      -e CARGO_TERM_COLOR -e CFLAGS="${{ matrix.cflags }}" \
+                      rust:1-alpine sh -euc '
+                          apk add --no-cache musl-dev file
+                          cargo build --release --locked -p niimctl --features vendored-dbus
+                          file target/release/niimctl | tee /dev/stderr | grep -Eq "static(ally|-pie) linked"
+                          target/release/niimctl --version
+                      '
+            - name: Package and upload
+              env:
+                  TARGET: ${{ matrix.target }}
+              run: |
+                  name="niimctl-$TAG-$TARGET"
+                  mkdir "$name"
+                  cp target/release/niimctl LICENSE README.md "$name/"
+                  tar czf "$name.tar.gz" "$name"
+                  sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+                  gh release upload "$TAG" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
+
+    macos:
+        needs: create
+        strategy:
+            fail-fast: false
+            matrix:
+                target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        runs-on: macos-latest
+        timeout-minutes: 30
+        env:
+            TARGET: ${{ matrix.target }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+                  ref: ${{ env.TAG }}
+            - name: Build
+              run: |
+                  rustup target add "$TARGET"
+                  cargo build --release --locked -p niimctl --target "$TARGET"
+                  file "target/$TARGET/release/niimctl"
+            - name: Package and upload
+              run: |
+                  name="niimctl-$TAG-$TARGET"
+                  mkdir "$name"
+                  cp "target/$TARGET/release/niimctl" LICENSE README.md "$name/"
+                  tar czf "$name.tar.gz" "$name"
+                  shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+                  gh release upload "$TAG" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
+
+    publish:
+        needs: [linux, macos]
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Publish release
+              run: gh release edit "$TAG" --draft=false
