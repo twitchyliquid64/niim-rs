@@ -10,6 +10,7 @@ mod packet;
 mod raster;
 mod request;
 mod response;
+mod rolls_table;
 
 pub use model::{Alignment, LabelSize, Margins, ModelInfo, Orientation, PrintSequence};
 pub use packet::{CONNECT_PREFIX, HEAD, Packet, Reassembler, TAIL};

@@ -58,13 +58,19 @@ impl LabelSize {
 
     /// The size of a known roll, from its RFID barcode ([`super::RfidTag::barcode`]).
     ///
-    /// The printers can't report the label size, so this is a table of rolls we have measured.
+    /// The printers can't report the label size, so this is a table of known rolls (see
+    /// `rolls_table.rs`); it isn't exhaustive.
     pub fn from_roll_barcode(barcode: &str) -> Option<Self> {
-        match barcode {
-            "10262260" => Some(Self::new(50.0, 30.0)), // B1 stock roll, T series
-            "01222281" => Some(Self::new(40.0, 12.0)), // D101 T12-40-160
-            _ => None,
-        }
+        Self::roll(barcode).map(|(size, _)| size)
+    }
+
+    /// A known roll's size and NIIMBOT product name (e.g. `T12*40-70WHITE`), from its RFID
+    /// barcode.
+    pub fn roll(barcode: &str) -> Option<(Self, &'static str)> {
+        let rolls = super::rolls_table::ROLLS;
+        let i = rolls.binary_search_by(|r| r.0.cmp(barcode)).ok()?;
+        let (_, w, h, name) = rolls[i];
+        Some((Self::new(w, h), name))
     }
 }
 
@@ -200,7 +206,7 @@ impl ModelInfo {
     pub fn default_label(&self) -> Option<LabelSize> {
         match self.name {
             "B1" => Some(LabelSize::new(50.0, 30.0)),
-            "D101" => Some(LabelSize::new(40.0, 12.0)),
+            "D101" | "D110_M" => Some(LabelSize::new(40.0, 12.0)),
             _ => None,
         }
     }
@@ -233,5 +239,24 @@ mod tests {
             Some(PrintSequence::D110)
         );
         assert!(ModelInfo::from_ble_name("WHOOP MGB0587432").is_none());
+    }
+
+    #[test]
+    fn rolls() {
+        let rolls = crate::proto::rolls_table::ROLLS;
+        assert!(rolls.windows(2).all(|w| w[0].0 < w[1].0), "sorted, unique");
+        // Rolls we have measured: B1 stock, D101 T12-40-160, D110_M stock.
+        for (barcode, w, h) in [
+            ("10262260", 50.0, 30.0),
+            ("01222281", 40.0, 12.0),
+            ("120425109", 40.0, 12.0),
+        ] {
+            assert_eq!(
+                LabelSize::from_roll_barcode(barcode),
+                Some(LabelSize::new(w, h))
+            );
+        }
+        assert_eq!(LabelSize::roll("120425109").unwrap().1, "T12*40-70WHITE");
+        assert_eq!(LabelSize::from_roll_barcode("nope"), None);
     }
 }

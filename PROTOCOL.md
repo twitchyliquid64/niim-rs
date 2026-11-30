@@ -579,6 +579,24 @@ u8 direction, u16 tailLengthPx, u16 tailLength/10 mm
 
 On B21 Pro (model 785), `totalHeight` includes the gap.
 
+**Label size.** No command reports the loaded label's dimensions (a D110 M at protocol 4 answers
+GetPaperInfo with the 4-byte form, `00 18 00 18`). The vendor app looks the RFID barcode up on NIIMBOT's
+server:
+
+```
+POST https://print.niimbot.com/api/template/getCloudTemplateByOneCode
+Content-Type: application/json
+niimbot-user-agent: AppVersionName/999.0.0
+
+{"oneCode": "120425109"}
+```
+
+`data.width` / `data.height` are millimetres and `data.labelNames` holds the product name (here
+`T12*40-70WHITE`, 40 × 12). With `data.rotate` = 270 the two are swapped relative to how the label is
+read. There is no endpoint that lists every roll; `rolls_table.rs` was built by collecting the barcodes
+that appear in `POST /api/industryTemplate/page` results (whose own sizes are unreliable) and looking
+each one up.
+
 ### 6.5 GetPrinterCapabilities (`AF` → `BF`), protocol ≥ 4
 
 Payload `[01]`. The response is a TLV stream: `u8 type, u8 len, len bytes`, repeated. Ignore unknown types.

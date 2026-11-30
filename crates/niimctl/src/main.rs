@@ -239,6 +239,12 @@ async fn status(select: &SelectArgs) -> AnyResult<()> {
             tag.total,
             tag.serial
         );
+        if let Some((size, name)) = LabelSize::roll(&tag.barcode) {
+            println!(
+                "label:       {} x {} mm ({name})",
+                size.width_mm, size.height_mm
+            );
+        }
     }
     p.disconnect().await?;
     Ok(())

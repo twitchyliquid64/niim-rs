@@ -66,9 +66,9 @@ achievable size is printed and `niimctl` reports it, e.g. `tag size 20.02 mm (16
 module)`. The tag tables come from the [AprilTag library](https://github.com/AprilRobotics/apriltag)
 (BSD 2-Clause, see `crates/core/src/label/apriltag_tables.rs`).
 
-- **Label size.** The printers can't report it, so it is looked up from the roll's RFID tag (known:
-  B1 50 × 30 mm, D101 40 × 12 mm), falling back to the model's stock label. Otherwise pass
-  `--size WIDTHxHEIGHT` in mm, as the label is read.
+- **Label size.** The printers can't report it, so it is looked up from the roll's RFID barcode in
+  a built-in table of about 250 NIIMBOT rolls, falling back to the model's stock label. Otherwise
+  pass `--size WIDTHxHEIGHT` in mm, as the label is read.
 - **Preview.** `--preview out.png` writes the label instead of printing it; areas that may not
   print are grey. With `--size` or `--model B1` it needs no printer.
 - **Fonts.** The built-in font is [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/)
