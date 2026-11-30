@@ -365,15 +365,15 @@ impl Printer {
         let model = info
             .model
             .ok_or_else(|| Error::Unsupported(format!("unknown model {}", info.model_id)))?;
-        match model.sequence_for(info.protocol_version) {
-            Some(PrintSequence::B1) => {}
+        let sequence = match model.sequence_for(info.protocol_version) {
+            Some(seq @ (PrintSequence::B1 | PrintSequence::V4)) => seq,
             other => {
                 return Err(Error::Unsupported(format!(
-                    "print sequence {other:?} for {} (only B1 is implemented)",
+                    "print sequence {other:?} for {} (only B1 and V4 are implemented)",
                     model.name
                 )));
             }
-        }
+        };
         if raster.width() > usize::from(info.head_dots) {
             return Err(Error::InvalidArgument(format!(
                 "raster is {} columns, head is {} dots",
@@ -399,9 +399,16 @@ impl Printer {
         }
 
         let _op = self.inner.op.lock().await;
-        let result = self.print_b1(raster, density, opts).await;
+        let s = &self.inner.session;
+        let v4 = sequence == PrintSequence::V4;
+        let result = self.print_pages(raster, density, opts, v4).await;
         // Always end the print, even after an error (§10).
-        let end = self.inner.session.call(&Request::print_end()).await;
+        let end = s.call(&Request::print_end()).await;
+        if v4 {
+            // Throwaway: the B21 Pro drops the first packet after PrintEnd (§8).
+            let hb = Request::heartbeat(HeartbeatKind::Advanced1).packet;
+            let _ = s.send_one_way(&[hb]).await;
+        }
         result?;
         end.map(drop)
     }
@@ -429,8 +436,16 @@ impl Printer {
         unreachable!()
     }
 
-    /// The `B1` sequence (§7.4, §8): verified on the B1 and D101.
-    async fn print_b1(&self, raster: &Bitmap, density: u8, opts: &PrintOptions) -> Result<()> {
+    /// The `B1` sequence (§7.4, §8; verified on the B1 and D101) or, with `v4`, the protocol ≥ 4
+    /// sequence (`D110M_V4` in niimbluelib): a 9-byte PrintStart, no PageStart and a 13-byte
+    /// SetPageSize.
+    async fn print_pages(
+        &self,
+        raster: &Bitmap,
+        density: u8,
+        opts: &PrintOptions,
+        v4: bool,
+    ) -> Result<()> {
         let s = &self.inner.session;
         let progress = |p| {
             if let Some(cb) = &opts.on_progress {
@@ -438,16 +453,21 @@ impl Printer {
             }
         };
         let total = opts.copies;
+        let (rows, cols) = (raster.height() as u16, raster.width() as u16);
         self.ack(&Request::set_density(density)).await?;
         self.ack(&Request::set_label_type(opts.label_type)).await?;
-        self.ack(&Request::print_start_7(total, 0)).await?;
-        self.retry_ack(&Request::page_start(), 5).await?;
-        self.ack(&Request::set_page_size_6(
-            raster.height() as u16,
-            raster.width() as u16,
-            total,
-        ))
-        .await?;
+        if v4 {
+            self.ack(&Request::print_start_9(total, 0, 0)).await?;
+            // Throwaway: the B21 Pro ignores the first packet after PrintStart (§8).
+            s.send_one_way(&[Request::print_status().packet]).await?;
+            self.ack(&Request::set_page_size_13(rows, cols, total))
+                .await?;
+        } else {
+            self.ack(&Request::print_start_7(total, 0)).await?;
+            self.retry_ack(&Request::page_start(), 5).await?;
+            self.ack(&Request::set_page_size_6(rows, cols, total))
+                .await?;
+        }
 
         let rows = encode_rows(raster, usize::from(self.info().head_dots));
         for (i, chunk) in rows.chunks(16).enumerate() {

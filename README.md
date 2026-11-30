@@ -95,8 +95,9 @@ printer.print(&rendered.bitmap, &PrintOptions::default()).await?;
 
 Label images are given as the label is read. The driver rotates them for side-feed models (D-series),
 places them on the printhead using measured per-model geometry, and keeps the protocol details
-(`PROTOCOL.md`) out of sight. Print sequences are implemented for the `B1` family only; verified
-hardware: **B1** and **D101** over Bluetooth LE. USB support is written but untested.
+(`PROTOCOL.md`) out of sight. Print sequences are implemented for the `B1` family and for protocol ≥ 4
+printers (`V4`); verified hardware: **B1**, **D101** and **D110-M** (protocol 4) over Bluetooth LE. USB
+support is written but untested.
 
 ## Build requirements
 

@@ -192,6 +192,16 @@ impl Request {
         )
     }
 
+    /// 9-byte PrintStart for protocol ≥ 4: total pages, page colour, speed, flag (§7.3).
+    pub fn print_start_9(total_pages: u16, page_color: u8, speed: u8) -> Self {
+        let [hi, lo] = total_pages.to_be_bytes();
+        Self::new(
+            cmd::PRINT_START,
+            [hi, lo, 0, 0, 0, 0, page_color, speed, 0],
+            &[cmd::IN_PRINT_START],
+        )
+    }
+
     /// PageStart (§7.3).
     pub fn page_start() -> Self {
         Self::new(cmd::PAGE_START, [1], &[cmd::IN_PAGE_START])
@@ -203,6 +213,17 @@ impl Request {
         d.extend_from_slice(&rows.to_be_bytes());
         d.extend_from_slice(&cols.to_be_bytes());
         d.extend_from_slice(&copies.to_be_bytes());
+        Self::new(cmd::SET_PAGE_SIZE, d, &[cmd::IN_SET_PAGE_SIZE])
+    }
+
+    /// 13-byte SetPageSize for protocol ≥ 4: rows, cols, copies, then cut height, cut type,
+    /// a zero, sendAll and part height, all zero (§7.3).
+    pub fn set_page_size_13(rows: u16, cols: u16, copies: u16) -> Self {
+        let mut d = Vec::with_capacity(13);
+        d.extend_from_slice(&rows.to_be_bytes());
+        d.extend_from_slice(&cols.to_be_bytes());
+        d.extend_from_slice(&copies.to_be_bytes());
+        d.extend_from_slice(&[0; 7]);
         Self::new(cmd::SET_PAGE_SIZE, d, &[cmd::IN_SET_PAGE_SIZE])
     }
 

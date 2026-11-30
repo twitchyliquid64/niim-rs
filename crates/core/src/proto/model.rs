@@ -34,7 +34,7 @@ pub enum PrintSequence {
     B21L2B,
     /// H1S: 2-byte PrintStart, 9-byte SetPageSize (not implemented).
     H1S,
-    /// Protocol ≥ 4: 9-byte PrintStart, 13-byte SetPageSize (not implemented).
+    /// Protocol ≥ 4: 9-byte PrintStart, no PageStart, 13-byte SetPageSize.
     V4,
 }
 
