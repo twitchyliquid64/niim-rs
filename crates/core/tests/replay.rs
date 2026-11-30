@@ -7,6 +7,7 @@ use niim_core::{Paper, PrintOptions, Printer};
 const D101_INIT: &str = include_str!("../../../captures/d101-ble-init.txt");
 const D101_PRINT: &str = include_str!("../../../captures/d101-print3.txt");
 const B1_INIT: &str = include_str!("../../../captures/b1-ble-init.txt");
+const D110M_INIT: &str = include_str!("../../../captures/d110m-ble-init.txt");
 
 async fn printer(dump: &str, name: &str) -> (std::sync::Arc<ReplayTransport>, Printer) {
     let (t, conn) = ReplayTransport::open(dump);
@@ -80,6 +81,31 @@ async fn d101_print_raw_follows_b1_sequence() {
     assert_eq!(&print_part[..6], [0x21, 0x23, 0x01, 0x03, 0x13, 0xE3]);
     assert_eq!(print_part.last(), Some(&0xF3));
     assert!(print_part.contains(&0xA3));
+}
+
+#[tokio::test(start_paused = true)]
+async fn d110m_handshake_status_and_label_size() {
+    let (_, p) = printer(D110M_INIT, "D110_M-I916163571").await;
+    let i = p.info();
+    assert_eq!(
+        (i.model_name().as_str(), i.protocol_version, i.head_dots),
+        ("D110_M", 4, 96)
+    );
+    assert_eq!(i.firmware.map(|v| v.to_string()).as_deref(), Some("4.30"));
+    // Protocol 4 selects the V4 print sequence.
+    assert_eq!(
+        i.model.unwrap().sequence_for(i.protocol_version),
+        Some(niim_core::proto::PrintSequence::V4)
+    );
+
+    let s = p.status().await.unwrap();
+    assert_eq!(
+        (s.lid_closed, s.paper, s.battery_percent),
+        (Some(true), Paper::Present, Some(75))
+    );
+    // The stock roll (T12*40-70) is recognised from its RFID barcode.
+    let size = p.detect_label_size().await.unwrap().unwrap();
+    assert_eq!((size.width_mm, size.height_mm), (40.0, 12.0));
 }
 
 #[tokio::test(start_paused = true)]
